@@ -136,6 +136,28 @@ local function lobby()
 	return MPAPI.get_current_lobby()
 end
 
+-- Host only: configure(config) edits the lobby's settings.
+local function configure_lobby(configure)
+	local config = PVP.LOBBY.config
+	configure(config)
+	-- Lobby settings are rebuilt from the player's choices, so a value written
+	-- straight into config is lost. Record each edited setting as a choice.
+	if PVP.LOBBY_SETTINGS and PVP.resolve_current_lobby_settings then
+		PVP.LOBBY.setting_choices = PVP.LOBBY.setting_choices or {}
+		for _, setting in ipairs(PVP.LOBBY_SETTINGS) do
+			PVP.LOBBY.setting_choices[setting.key] = PVP.lobby_setting_get(setting, config)
+		end
+		PVP.resolve_current_lobby_settings()
+		P.note(
+			("lobby config: pvp_start_round=%s timer=%s timer_base_seconds=%s"):format(
+				tostring(config.pvp_start_round),
+				tostring(config.timer),
+				tostring(config.timer_base_seconds)
+			)
+		)
+	end
+end
+
 -- Host creates a private lobby and hands its code over; configure(config) may
 -- change PVP.LOBBY.config before the metadata goes out. Guest joins it. Both
 -- wait until two players are in.
@@ -152,26 +174,7 @@ function P.lobby(gamemode, configure)
 			end,
 			timeout = 20,
 			run = function()
-				if configure then
-					local config = PVP.LOBBY.config
-					configure(config)
-					-- Lobby settings are rebuilt from the player's choices, so a value written
-					-- straight into config is lost. Record each edited setting as a choice.
-					if PVP.LOBBY_SETTINGS and PVP.resolve_current_lobby_settings then
-						PVP.LOBBY.setting_choices = PVP.LOBBY.setting_choices or {}
-						for _, setting in ipairs(PVP.LOBBY_SETTINGS) do
-							PVP.LOBBY.setting_choices[setting.key] = PVP.lobby_setting_get(setting, config)
-						end
-						PVP.resolve_current_lobby_settings()
-						P.note(
-							("lobby config: pvp_start_round=%s timer=%s timer_base_seconds=%s"):format(
-								tostring(config.pvp_start_round),
-								tostring(config.timer),
-								tostring(config.timer_base_seconds)
-							)
-						)
-					end
-				end
+				if configure then configure_lobby(configure) end
 				lobby():set_metadata(PVP.pvp_lobby_metadata(gamemode, PVP.LobbyAccess.PRIVATE))
 				P.put("lobby", lobby().code)
 			end,
@@ -220,7 +223,7 @@ function P.start()
 end
 
 -- A private lobby and a started match for every role in the run (P.lobby and P.start are for two).
-function P.group_match(gamemode)
+function P.group_match(gamemode, configure)
 	local guests = {}
 	for _, name in ipairs(roles) do
 		if name ~= "host" then guests[#guests + 1] = name end
@@ -237,6 +240,7 @@ function P.group_match(gamemode)
 			end,
 			timeout = 20,
 			run = function()
+				if configure then configure_lobby(configure) end
 				lobby():set_metadata(PVP.pvp_lobby_metadata(gamemode, PVP.LobbyAccess.PRIVATE))
 				P.put("lobby", lobby().code)
 			end,
@@ -507,14 +511,14 @@ end
 
 -- Plays with real buttons only, so a rejoin can replay it: skips Small and Big (or
 -- fails Small with one-card hands), readies for the PvP boss, plays it, leaves the
--- shop, and so on until stop().
-function P.play_until(stop, fail_small)
+-- shop, and so on until stop(). Plays nothing while hold() is true.
+function P.play_until(stop, fail_small, hold)
 	return {
 		timeout = 400,
 		until_ = function()
 			P.note_state()
 			if stop() or G.STATE == G.STATES.GAME_OVER then return true end
-			if P.locked() then return false end
+			if P.locked() or (hold and hold()) then return false end
 			if G.pack_cards and G.pack_cards.cards and G.pack_cards.cards[1] then
 				skip_pack()
 			elseif G.STATE == G.STATES.BLIND_SELECT and G.blind_select_opts then

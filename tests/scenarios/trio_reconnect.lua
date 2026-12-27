@@ -3,12 +3,18 @@
 -- The others must see them leave and return, and the next PvP blind must count for all three.
 --   bash scripts/run_pair_gitbash.sh trio_reconnect
 --   BMP_VICTIM=host bash scripts/run_pair_gitbash.sh trio_reconnect    (guest is the default)
+--   BMP_AT=pvp bash scripts/run_pair_gitbash.sh trio_reconnect
+--
+--   BMP_AT      shop   closes in the shop after losing the Small Blind (default)
+--               pvp    closes in the PvP blind after one hand; the others play a hand meanwhile
 --
 -- The seat arrives while the intro still plays, and the intro is then clicked away: the scenario
 -- runner skips the intro, so the reopened game puts itself back in it first.
 local P = assert(SMODS.load_file("tests/scenarios/lib/pair.lua", "MultiplayerPvP"))()
 
 local victim = os.getenv("BMP_VICTIM") or "guest"
+local at = os.getenv("BMP_AT") or "shop"
+assert(at == "shop" or at == "pvp", "unknown BMP_AT " .. at)
 local is_victim = P.role == victim
 local others = {}
 for _, role in ipairs(P.roles) do
@@ -78,10 +84,67 @@ local function lose_small_blind()
 end
 
 local function kept_state()
-	return ("money=%s lives=%s ante=%s"):format(
+	local state = ("money=%s lives=%s ante=%s"):format(
 		tostring(G.GAME.dollars),
 		tostring(PVP.GAME.lives),
 		tostring(G.GAME.round_resets.ante)
+	)
+	if at == "shop" then return state end
+	return ("%s score=%s hands=%s"):format(
+		state,
+		PVP.Score.from_game_value(G.GAME.chips),
+		tostring(G.GAME.current_round.hands_left)
+	)
+end
+
+local function in_boss()
+	return G.STATE == G.STATES.SELECTING_HAND and G.GAME.blind.boss and not P.locked()
+end
+
+local function hands_played()
+	return G.GAME.round_resets.hands - G.GAME.current_round.hands_left
+end
+
+-- Everyone to the PvP blind the victim plays in. The pairing is random: a victim who sits out
+-- ante 1 has an opponent in ante 2, as nobody sits out twice in a row.
+local function reach_victims_pvp()
+	return P.steps(
+		P.play_until(in_boss),
+		{
+			run = function()
+				if is_victim then P.put("paired", PVP.is_byed() and "no" or "yes") end
+			end,
+		},
+		P.sync("first_boss", 180),
+		P.play_until(function()
+			return P.get("paired") == "yes" or (G.GAME.round_resets.ante == 2 and in_boss())
+		end),
+		P.sync("victims_pvp", 180)
+	)
+end
+
+-- Plays until `hands` hands of this blind are gone and tells the others the score.
+local function play_hands(hands)
+	local settled_at
+	return P.steps(
+		P.play_until(function()
+			if hands_played() < hands then return false end
+			-- The hand may still be scoring: the state changes a few frames after the play.
+			if not in_boss() then
+				settled_at = nil
+				return false
+			end
+			settled_at = settled_at or love.timer.getTime()
+			return love.timer.getTime() - settled_at >= 1.5
+		end, false, function()
+			return hands_played() >= hands
+		end),
+		{
+			run = function(S)
+				S.check(hands_played() == hands, P.role .. " played " .. hands .. " hand(s)")
+				P.put("score." .. P.role, PVP.Score.from_game_value(G.GAME.chips))
+			end,
+		}
 	)
 end
 
@@ -150,7 +213,11 @@ local function reopen()
 			run = function(S)
 				local before, after = P.get("kept_state"), kept_state()
 				S.check(before == after, ("run kept: before %s, after %s"):format(before, after))
-				S.check(G.STATE == G.STATES.SHOP, P.role .. " is in the shop again")
+				if at == "shop" then
+					S.check(G.STATE == G.STATES.SHOP, P.role .. " is in the shop again")
+				else
+					S.check(in_boss() and PVP.is_pvp_boss(), P.role .. " is in the PvP blind again")
+				end
 				S.check(not G.OVERLAY_MENU, "no menu left open over the run")
 				P.screenshot("3_back")
 			end,
@@ -158,7 +225,7 @@ local function reopen()
 	)
 end
 
-local function watch_victim()
+local function watch_victim(meanwhile)
 	return P.steps(
 		{
 			until_ = function()
@@ -170,6 +237,7 @@ local function watch_victim()
 				P.screenshot("1_offline")
 			end,
 		},
+		meanwhile or {},
 		{
 			until_ = function()
 				local row = row_of(victim)
@@ -233,6 +301,58 @@ local function play_pvp()
 	)
 end
 
+-- Every game shows the scores of the interrupted PvP blind, also the hand played meanwhile.
+local function check_scores()
+	return P.steps(P.sync("back", 180), {
+		wait = 3,
+		run = function(S)
+			for _, role in ipairs(P.roles) do
+				local shown, played = row_of(role).score, P.get("score." .. role)
+				S.check(
+					shown and played and PVP.Score.equal(shown, played),
+					("%s sees %s for %s, played %s"):format(P.role, tostring(shown), role, tostring(played))
+				)
+			end
+			P.put("lives_before." .. P.role, PVP.GAME.lives)
+			if not is_victim and not PVP.is_byed() then P.put("opponent", P.role) end
+		end,
+	}, shot("4_scores"), P.sync("scores", 60))
+end
+
+-- The interrupted blind is played out, and one of its two players loses one life.
+local function finish_pvp()
+	local ante
+	return P.steps(
+		P.play_until(function()
+			ante = ante or G.GAME.round_resets.ante
+			return G.GAME.round_resets.ante > ante and G.STATE == G.STATES.BLIND_SELECT
+		end),
+		{
+			wait = 2,
+			run = function()
+				P.put("lives_after." .. P.role, PVP.GAME.lives)
+				P.put("final." .. P.role, PVP.GAME.board and PVP.GAME.board.own_score or "0")
+			end,
+		},
+		P.sync("resolved", 180),
+		{
+			run = function(S)
+				S.check(true, P.role .. " is in ante " .. G.GAME.round_resets.ante)
+				local lost = 0
+				for _, role in ipairs({ victim, P.get("opponent") }) do
+					lost = lost + tonumber(P.get("lives_before." .. role)) - tonumber(P.get("lives_after." .. role))
+				end
+				if PVP.Score.equal(P.get("final." .. victim), P.get("final." .. P.get("opponent"))) then
+					P.note("the PvP blind was a tie, lives lost: " .. lost)
+				else
+					S.check(lost == 1, "one life lost in the interrupted PvP blind: " .. lost)
+				end
+			end,
+		},
+		shot("5_next_ante")
+	)
+end
+
 if os.getenv("BMP_REJOIN") == "1" then
 	-- Back into the intro, before the server's answer about the seat arrives.
 	if G.MAIN_MENU_UI then
@@ -240,10 +360,25 @@ if os.getenv("BMP_REJOIN") == "1" then
 		G.MAIN_MENU_UI = nil
 	end
 	G.STATE = G.STATES.SPLASH
+	if at == "pvp" then return P.steps(reopen(), check_scores(), finish_pvp()) end
 	return P.steps(reopen(), check_places(), play_pvp())
 end
 
-local start = P.steps(P.connect(), P.group_match(PVP.GamemodeKey.PVP_NEMESIS), P.reach_blind_select(), P.sync("started", 120))
+local function configure(config)
+	if at == "pvp" then config.pvp_start_round = 1 end
+end
+
+local start = P.steps(
+	P.connect(),
+	P.group_match(PVP.GamemodeKey.PVP_NEMESIS, configure),
+	P.reach_blind_select(),
+	P.sync("started", 120)
+)
+if at == "pvp" then
+	start = P.steps(start, reach_victims_pvp(), play_hands(1), P.sync("ready_to_close", 120))
+	if is_victim then return P.steps(start, close_game()) end
+	return P.steps(start, watch_victim(play_hands(2)), check_scores(), finish_pvp())
+end
 if is_victim then return P.steps(start, lose_small_blind(), P.sync("ready_to_close", 120), close_game()) end
 return P.steps(
 	start,
