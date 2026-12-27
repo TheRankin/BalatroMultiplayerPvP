@@ -16,6 +16,7 @@ PVP = {
 	reconcile_round = noop,
 	referee_on_player_reconnected = noop,
 	resend_round_score = noop,
+	resend_location = noop,
 	reset_game_states = noop,
 	force_lobby_options = noop,
 	version = "1.0.3",

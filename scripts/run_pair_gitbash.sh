@@ -7,7 +7,9 @@
 # Needs a running server that MultiplayerAPI's config.lua points at, and Lovely, Steamodded,
 # MultiplayerAPI, this mod and the Dev mod installed. It never starts or stops the server.
 # Does not support scenarios that kill a client (pair_disconnect with BMP_AWAY=crash or quit).
-# Env: BALATRO_DIR, BALATRO_SAVE_DIR, SCENARIO_TIMEOUT (seconds per scenario, default 420).
+# Roles are host and guest, unless the scenario has a `-- roles: a b c` line.
+# Env: BALATRO_DIR, BALATRO_SAVE_DIR, SCENARIO_TIMEOUT (seconds per scenario, default 420),
+# PAIR_OUT (a folder that also gets each scenario's screenshots, results and logs).
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
@@ -16,6 +18,7 @@ GAME_DIR="${BALATRO_DIR:-/c/Program Files (x86)/Steam/steamapps/common/Balatro}"
 LOGS="$SAVE_DIR/Mods/lovely/log"
 TIMEOUT="${SCENARIO_TIMEOUT:-420}"
 ROLES=(host guest)
+OUT="${PAIR_OUT:-}"
 pids=()
 
 die() {
@@ -35,7 +38,8 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM
 
 # The log of one run id, once the game wrote its START line.
-log_of() { grep -lF "BMP_SCENARIO START $1 run=$2" "$LOGS"/*.log 2>/dev/null | tail -1 || true; }
+# The id must end there: a role can be the start of another ("guest", "guest2").
+log_of() { grep -lE "BMP_SCENARIO START $1 run=${2//./[.]}([^A-Za-z0-9_-]|\$)" "$LOGS"/*.log 2>/dev/null | tail -1 || true; }
 
 results_of() { grep -o 'BMP_SCENARIO .*' "$1" | tr -d '\r' | sed 's/[[:space:]]*$//' || true; }
 
@@ -43,6 +47,8 @@ run_one() {
   local name="$1" dir id role log second done_count failed=0
   [[ "$name" =~ ^[A-Za-z0-9_-]+$ && -f "$REPO/tests/scenarios/$name.lua" ]] || die "no scenario $name"
   if running; then die "close every Balatro window first"; fi
+  read -r -a ROLES <<<"$(sed -n 's/^-- roles: *//p' "$REPO/tests/scenarios/$name.lua" | tr -d '\r' | head -1)"
+  [[ ${#ROLES[@]} -gt 0 ]] || ROLES=(host guest)
   dir="$(mktemp -d)"
   id="${dir##*/}"
   printf '\n== %s\n' "$name"
@@ -84,9 +90,21 @@ run_one() {
     fi
     grep '^BMP_SCENARIO STATE ' "$dir/$role.results" >"$dir/$role.state" || true
   done
-  if [[ "$failed" -eq 0 ]] && ! diff -u "$dir/host.state" "$dir/guest.state"; then
-    printf 'the two games disagree\n'
-    failed=1
+  if [[ "$failed" -eq 0 ]]; then
+    for role in "${ROLES[@]:1}"; do
+      if ! diff -u "$dir/${ROLES[0]}.state" "$dir/$role.state"; then
+        printf 'the games of %s and %s disagree\n' "${ROLES[0]}" "$role"
+        failed=1
+      fi
+    done
+  fi
+  if [[ -n "$OUT" ]]; then
+    mkdir -p "$OUT/$name"
+    cp "$dir"/* "$OUT/$name/" 2>/dev/null || true
+    for role in "${ROLES[@]}"; do
+      log="$(log_of "MultiplayerPvP:$name" "$id-$role")"
+      if [[ -n "$log" ]]; then cp "$log" "$OUT/$name/$role.lovely.log"; fi
+    done
   fi
   printf 'screenshots and results: %s\n' "$dir"
   return "$failed"

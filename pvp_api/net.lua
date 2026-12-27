@@ -141,7 +141,8 @@ local ROUTES = {
 		broadcast("pvp_fail_pvp_timer", {})
 	end,
 	setLocation = function(msg)
-		broadcast("pvp_location", { location = msg.location })
+		local resets = G.GAME and G.GAME.round_resets
+		broadcast("pvp_location", { location = msg.location, ante = resets and resets.ante })
 	end,
 	playHand = function(msg)
 		local report = { score = msg.score, handsLeft = msg.handsLeft, skips = my_skips(), lives = my_lives() }
@@ -202,6 +203,13 @@ local ROUTES = {
 		broadcast("pvp_nemesis_end_game_stats", msg)
 	end,
 }
+
+-- A location is sent only when it changes, so a player who was away gets it again.
+function PVP.resend_location()
+	if G.STAGE == G.STAGES.RUN and PVP.GAME.location_full then
+		PVP.net_route({ action = "setLocation", location = PVP.GAME.location_full })
+	end
+end
 
 function PVP.net_route(msg)
 	if type(msg) ~= "table" or not msg.action then

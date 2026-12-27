@@ -1395,6 +1395,13 @@ return {
 		dictionary = {
 			-- Find Game (ui/main_menu/find_game.lua)
 			k_pvp_ranked = "Ranked",
+			-- Player list (ui/game/player_board.lua)
+			k_board_blind_small = "Small Blind",
+			k_board_blind_big = "Big Blind",
+			k_board_blind_boss = "Boss Blind",
+			k_board_blind_pvp = "PvP Blind",
+			k_board_out = "Out",
+			k_board_offline = "Offline",
 			-- Pending death waiting screen (ui/game/pending_death.lua)
 			k_pvp_pending_death_title = "OUT OF LIVES",
 			k_pvp_pending_death_result = "Your result is pending.",
@@ -1899,6 +1906,11 @@ return {
 			loc_playing = "Playing",
 		},
 		v_dictionary = {
+			k_board_title = "Players (#1#)",
+			k_board_ante = "Ante #1#: #2#",
+			k_board_shop = "Shop, then #1#",
+			k_board_next = "Choosing #1#",
+			k_board_playing = "#1#",
 			k_almanac_added = "YOUR ALMANAC DECK - #1# added",
 			k_almanac_add = "ADD A DECK - ANTE #1#",
 			k_almanac_confirm = "Select again to add #1#.",
