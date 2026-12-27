@@ -217,6 +217,10 @@ local function reopen()
 					S.check(G.STATE == G.STATES.SHOP, P.role .. " is in the shop again")
 				else
 					S.check(in_boss() and PVP.is_pvp_boss(), P.role .. " is in the PvP blind again")
+					S.check(
+						PVP.GAME.score == P.get("score." .. P.role),
+						"own score known before the next hand: " .. tostring(PVP.GAME.score)
+					)
 				end
 				S.check(not G.OVERLAY_MENU, "no menu left open over the run")
 				P.screenshot("3_back")

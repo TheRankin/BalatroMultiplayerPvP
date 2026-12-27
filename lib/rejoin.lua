@@ -67,9 +67,20 @@ local function attach(lobby, _ctx)
 	PVP.GAME.enemy.skips_resync = true
 end
 
+-- The catch-up does not report hands (PVP.ACTIONS.play_hand), so it leaves no own score. The
+-- player list and the PvP timer button need it before the next hand.
+local function restore_own_score()
+	if not PVP.is_pvp_boss() then return end
+	local score = PVP.Score.from_game_value(G.GAME.chips)
+	PVP.PlayerBoard.record_own_score(PVP.GAME, score)
+	-- Once the blind is decided this one stays cleared (action_end_pvp).
+	if not PVP.GAME.end_pvp then PVP.GAME.score = score end
+end
+
 -- The catch-up runs with no lobby code, so it reports no location: what is left is where the
 -- player was at the Run save. Report where the rebuilt run really is.
 local function resumed()
+	restore_own_score()
 	local location, blind = "loc_selecting", nil
 	if G.STATE ~= G.STATES.BLIND_SELECT then
 		local current = G.GAME.blind and G.GAME.blind.config and G.GAME.blind.config.blind
