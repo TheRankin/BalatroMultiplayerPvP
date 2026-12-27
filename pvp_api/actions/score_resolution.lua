@@ -34,7 +34,7 @@ A("pvp_location", function(_at, from, params)
 		return
 	end
 	-- The player list shows everyone, so it takes the update before the target filter.
-	PVP.PlayerBoard.record_location(PVP.GAME, from, params and params.location, params and params.ante)
+	PVP.PlayerBoard.record_location(PVP.GAME, from, params and params.location)
 	if from ~= PVP.current_target_id() then
 		return
 	end

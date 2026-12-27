@@ -148,11 +148,8 @@ return P.steps(
 			P.screenshot("4_other_in_shop")
 		end,
 	}),
+	P.only("third", P.cash_out()),
 	P.only("third", {
-		until_ = function()
-			return G.STATE == G.STATES.SHOP and P.shop_settled()
-		end,
-		timeout = 90,
 		run = function()
 			P.screenshot("4_own_shop")
 		end,

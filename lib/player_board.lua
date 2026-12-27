@@ -2,8 +2,8 @@
 -- known about each player, the order of the rows and which of them fit. No UI here.
 --
 -- What the other players report is kept in PVP.GAME.board, so a new match starts empty:
---   locations[id] = { type = "loc_shop", blind = "bl_big", ante = 2 }   (pvp_location)
---   scores[id]    = score text                                         (the PvP blind's sync)
+--   locations[id] = { type = "loc_shop", blind = "bl_big" }   (pvp_location)
+--   scores[id]    = score text                               (the PvP blind's sync)
 
 PVP.PlayerBoard = {
 	-- Two players already have the opponent's location and score on the HUD.
@@ -21,15 +21,15 @@ function Board.state(game)
 end
 
 -- "loc_shop-bl_big" -> { type = "loc_shop", blind = "bl_big" }
-function Board.parse_location(location, ante)
+function Board.parse_location(location)
 	if type(location) ~= "string" then return nil end
 	local kind, blind = location:match("^([^-]+)%-?(.*)$")
 	if not kind then return nil end
-	return { type = kind, blind = blind ~= "" and blind or nil, ante = tonumber(ante) }
+	return { type = kind, blind = blind ~= "" and blind or nil }
 end
 
-function Board.record_location(game, player_id, location, ante)
-	local parsed = Board.parse_location(location, ante)
+function Board.record_location(game, player_id, location)
+	local parsed = Board.parse_location(location)
 	if parsed and player_id then Board.state(game).locations[player_id] = parsed end
 end
 
@@ -50,15 +50,6 @@ function Board.mode(args)
 	end
 	if args.own and args.own.type == "loc_playing" then return Board.Mode.BLIND end
 	return Board.Mode.PROGRESS
-end
-
--- "small", "big", "pvp" or "boss"; nil when the blind is not known.
-function Board.blind_kind(blind)
-	if not blind then return nil end
-	if blind == "bl_small" then return "small" end
-	if blind == "bl_big" then return "big" end
-	if blind == PVP_BLIND then return "pvp" end
-	return "boss"
 end
 
 -- One row per player. players: { { id, name, away, catching_up, lives } } in lobby order.

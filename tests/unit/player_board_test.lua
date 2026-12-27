@@ -26,16 +26,11 @@ local function check(name, got, want)
 end
 
 -- Locations
-local at = B.parse_location("loc_shop-bl_big", 2)
+local at = B.parse_location("loc_shop-bl_big")
 check("location type", at.type, "loc_shop")
 check("location blind", at.blind, "bl_big")
-check("location ante", at.ante, 2)
 check("a location without a blind", B.parse_location("loc_ready-").blind, nil)
-check("an older client sends no ante", B.parse_location("loc_shop-bl_big").ante, nil)
 check("a malformed location is ignored", B.parse_location(nil), nil)
-check("small blind", B.blind_kind("bl_small"), "small")
-check("PvP blind", B.blind_kind("bl_mp_nemesis"), "pvp")
-check("any other blind is a boss", B.blind_kind("bl_hook"), "boss")
 
 -- Mode
 local function mode(changes)
@@ -54,8 +49,8 @@ check("PvP blind until the shop", mode({ own = B.parse_location("loc_playing-bl_
 
 -- Rows
 local game = {}
-B.record_location(game, "ann", "loc_playing-bl_small", 1)
-B.record_location(game, "bob", "loc_shop-bl_big", 1)
+B.record_location(game, "ann", "loc_playing-bl_small")
+B.record_location(game, "bob", "loc_shop-bl_big")
 B.record_score(game, "ann", "300")
 B.record_score(game, "bob", "4500")
 local players = { { id = "ann", lives = 4 }, { id = "me", lives = 4 }, { id = "bob", lives = 4 }, { id = "cy", lives = 0 } }
@@ -63,7 +58,7 @@ local players = { { id = "ann", lives = 4 }, { id = "me", lives = 4 }, { id = "b
 local function rows(changes)
 	local args = {
 		players = players, state = B.state(game), self_id = "me", target_id = "bob", own_score = "900",
-		own_location = B.parse_location("loc_selecting-bl_big", 1), mode = Mode.PVP, revealed = true,
+		own_location = B.parse_location("loc_selecting-bl_big"), mode = Mode.PVP, revealed = true,
 	}
 	for key, value in pairs(changes or {}) do args[key] = value end
 	return B.rows(args)

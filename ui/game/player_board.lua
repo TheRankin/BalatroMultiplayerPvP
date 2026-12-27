@@ -1,5 +1,5 @@
 -- The in-run player list for 3 players or more, over the blind box at the top of the
--- left HUD. Before the PvP blind each row says where that player is; in it, the rows show
+-- left HUD. Before the PvP blind each row is "name: [blind icon] what they do"; in it, the rows show
 -- scores, highest first. During a normal blind the box holds the target score, so the list
 -- closes to a button there. Rules: lib/player_board.lua.
 local Board = PVP.PlayerBoard
@@ -14,12 +14,8 @@ local function current_lobby()
 	return lobby and lobby.mod_id == PVP.id and lobby or nil
 end
 
-local function current_ante()
-	return G.GAME and G.GAME.round_resets and G.GAME.round_resets.ante
-end
-
 local function own_location()
-	return Board.parse_location(PVP.GAME.location_full, current_ante())
+	return Board.parse_location(PVP.GAME.location_full)
 end
 
 local function read_mode(lobby)
@@ -68,8 +64,9 @@ end
 
 local LOCATION_KEYS = {
 	loc_shop = "k_board_shop",
-	loc_selecting = "k_board_next",
+	loc_selecting = "k_board_choosing",
 	loc_playing = "k_board_playing",
+	loc_ready = "k_board_ready",
 }
 
 local function status_text(row)
@@ -77,15 +74,24 @@ local function status_text(row)
 	if row.away then return localize("k_board_offline") end
 	if row.catching_up then return localize("k_catching_up") end
 	if row.score then return row.masked and "???" or PVP.Score.display(row.score) end
-	local location = row.location
-	if not location then return "..." end
-	if location.type == "loc_ready" then return localize("loc_ready") end
-	local kind = Board.blind_kind(location.blind)
-	local blind = kind and localize("k_board_blind_" .. kind) or "..."
-	local key = LOCATION_KEYS[location.type]
-	local text = key and localize({ type = "variable", key = key, vars = { blind } }) or blind
-	if not location.ante then return text end
-	return localize({ type = "variable", key = "k_board_ante", vars = { location.ante, text } })
+	local key = row.location and LOCATION_KEYS[row.location.type]
+	return key and localize(key) or "..."
+end
+
+-- The blind a row's icon shows: the one being played, or the next one from the shop.
+local function blind_of(row)
+	local known = row.location and not (row.out or row.away or row.catching_up)
+	return known and G.P_BLINDS[row.location.blind] and row.location.blind or nil
+end
+
+local function blind_icon(key)
+	local blind = G.P_BLINDS[key]
+	local icon = SMODS.create_sprite(0, 0, 0.4, 0.4, blind.atlas or "blind_chips", blind.pos)
+	icon:define_draw_steps({
+		{ shader = "dissolve", shadow_height = 0.05 * 0.4 * 0.75 },
+		{ shader = "dissolve" },
+	})
+	return icon
 end
 
 local function text_node(text, scale, colour, maxw)
@@ -99,8 +105,8 @@ local function row_node(row, width)
 	local dim = row.out or row.away
 	local name_colour = dim and G.C.UI.TEXT_INACTIVE or row.is_target and G.C.RED or G.C.WHITE
 	local status_colour = dim and G.C.UI.TEXT_INACTIVE or row.score and G.C.GOLD or G.C.UI.TEXT_LIGHT
-	local place_w, name_w = row.place and 0.35 or 0, width * 0.4
-	local status_w = width - name_w - place_w - 0.3
+	local place_w, icon_w, name_w = row.place and 0.35 or 0, row.score and 0 or 0.5, width * 0.5
+	local status_w = width - name_w - place_w - icon_w - 0.2
 	local nodes = {}
 	if row.place then
 		nodes[1] = {
@@ -112,11 +118,19 @@ local function row_node(row, width)
 	nodes[#nodes + 1] = {
 		n = G.UIT.C,
 		config = { align = "cl", minw = name_w, maxw = name_w },
-		nodes = { text_node(row.name, 0.32, name_colour, name_w - 0.1) },
+		nodes = { text_node(row.name .. ":", 0.32, name_colour, name_w - 0.15) },
 	}
+	if not row.score then
+		local blind = blind_of(row)
+		nodes[#nodes + 1] = {
+			n = G.UIT.C,
+			config = { align = "cm", minw = icon_w, maxw = icon_w },
+			nodes = blind and { { n = G.UIT.O, config = { object = blind_icon(blind) } } } or {},
+		}
+	end
 	nodes[#nodes + 1] = {
 		n = G.UIT.C,
-		config = { align = "cr", minw = status_w, maxw = status_w },
+		config = { align = row.score and "cr" or "cl", minw = status_w, maxw = status_w },
 		nodes = { text_node(status_text(row), 0.32, status_colour, status_w - 0.1) },
 	}
 	return {
@@ -203,6 +217,7 @@ local function signature(rows, open)
 		parts[#parts + 1] = table.concat({
 			row.id,
 			row.name,
+			blind_of(row) or "",
 			tostring(row.place),
 			tostring(row.is_target),
 			tostring(row.out or row.away),
@@ -252,7 +267,7 @@ function PVP.UI.refresh_player_board()
 		definition = definition(rows, view.open),
 		config = {
 			align = view.open and "cm" or "tmi",
-			offset = { x = 0, y = view.open and 0 or -0.25 },
+			offset = { x = 0, y = view.open and 0 or -0.45 },
 			major = anchor,
 			bond = "Weak",
 		},

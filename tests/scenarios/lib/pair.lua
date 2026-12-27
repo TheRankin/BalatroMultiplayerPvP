@@ -341,6 +341,18 @@ function P.next_round(stop)
 	}
 end
 
+-- After a blind is won: cash out and wait in the shop.
+function P.cash_out()
+	return {
+		until_ = function()
+			P.note_state()
+			if G.STATE == G.STATES.ROUND_EVAL then leave_round() end
+			return G.STATE == G.STATES.SHOP and shop_settled()
+		end,
+		timeout = 90,
+	}
+end
+
 -- Plays `cards` leftmost cards. The state and hands_left change a few frames after a
 -- play, so played_at keeps it to one play per hand.
 local played_at
