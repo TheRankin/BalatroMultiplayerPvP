@@ -9,6 +9,7 @@
 # Does not support scenarios that kill a client (pair_disconnect with BMP_AWAY=crash or quit).
 # Roles are host and guest, unless the scenario has a `-- roles: a b c` line.
 # Env: BALATRO_DIR, BALATRO_SAVE_DIR, SCENARIO_TIMEOUT (seconds per scenario, default 420),
+# LOAD_TIMEOUT (seconds for one game to load, default 90),
 # PAIR_OUT (a folder that also gets each scenario's screenshots, results and logs).
 set -euo pipefail
 
@@ -17,6 +18,7 @@ SAVE_DIR="${BALATRO_SAVE_DIR:-$APPDATA/Balatro}"
 GAME_DIR="${BALATRO_DIR:-/c/Program Files (x86)/Steam/steamapps/common/Balatro}"
 LOGS="$SAVE_DIR/Mods/lovely/log"
 TIMEOUT="${SCENARIO_TIMEOUT:-420}"
+LOAD_TIMEOUT="${LOAD_TIMEOUT:-90}"
 ROLES=(host guest)
 OUT="${PAIR_OUT:-}"
 pids=()
@@ -43,6 +45,20 @@ log_of() { grep -lE "BMP_SCENARIO START $1 run=${2//./[.]}([^A-Za-z0-9_-]|\$)" "
 
 results_of() { grep -o 'BMP_SCENARIO .*' "$1" | tr -d '\r' | sed 's/[[:space:]]*$//' || true; }
 
+# Every game empties Lovely's shared dump folder when it starts and fills it while it loads.
+# Two games loading at once can crash Lovely ("Failed to recursively delete dump directory"),
+# so the next one opens only after this one has loaded, or has already failed.
+wait_loaded() {
+  local role="$1" name="$2" dir="$3" second log
+  for ((second = 0; second < LOAD_TIMEOUT; second++)); do
+    [[ -e "$dir/loaded.$role" ]] && return 0
+    log="$(log_of "MultiplayerPvP:$name" "${dir##*/}-$role")"
+    if [[ -n "$log" ]] && grep -q 'BMP_SCENARIO DONE ' "$log"; then return 0; fi
+    sleep 1
+  done
+  die "$role did not finish loading in ${LOAD_TIMEOUT}s; look for an error window from the game"
+}
+
 run_one() {
   local name="$1" dir id role log second done_count failed=0
   [[ "$name" =~ ^[A-Za-z0-9_-]+$ && -f "$REPO/tests/scenarios/$name.lua" ]] || die "no scenario $name"
@@ -61,6 +77,7 @@ run_one() {
     ) >"$dir/$role.launch.log" 2>&1 &
     pids+=($!)
     sleep 2 # Lovely names logs by the second; same-second launches share one file.
+    wait_loaded "$role" "$name" "$dir"
   done
 
   for ((second = 0; second < TIMEOUT; second++)); do

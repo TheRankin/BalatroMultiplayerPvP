@@ -56,6 +56,10 @@ local function read(name)
 	return value
 end
 
+-- A scenario file runs once its game has finished loading: run_pair_gitbash.sh waits for
+-- this before it opens the next one.
+write("loaded." .. role)
+
 -- Values one side hands the other, e.g. a lobby code.
 function P.put(key, value)
 	write("value." .. key, tostring(value))
