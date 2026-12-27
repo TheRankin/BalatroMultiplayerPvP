@@ -51,11 +51,12 @@ end
 -- What the list shows now. `own` is this player's own location.
 function Board.mode(args)
 	if not args.in_run or args.disabled or args.player_count < Board.MIN_PLAYERS then return Board.Mode.HIDDEN end
-	if args.is_pvp or (args.own and args.own.type == "loc_playing" and args.own.blind == PVP_BLIND) then
-		return Board.Mode.PVP
-	end
-	if args.own and args.own.type == "loc_playing" then return Board.Mode.BLIND end
-	return Board.Mode.PROGRESS
+	local own = args.own
+	-- A player who sat the PvP blind out keeps `is_pvp` until their next blind, so where they
+	-- are comes first.
+	if own and own.type ~= "loc_playing" then return Board.Mode.PROGRESS end
+	if args.is_pvp or (own and own.blind == PVP_BLIND) then return Board.Mode.PVP end
+	return own and Board.Mode.BLIND or Board.Mode.PROGRESS
 end
 
 -- One row per player. players: { { id, name, away, catching_up, lives } } in lobby order.

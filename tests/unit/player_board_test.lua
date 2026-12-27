@@ -44,7 +44,10 @@ check("two players keep the normal HUD", mode({ player_count = 2 }), Mode.HIDDEN
 check("outside a run", mode({ in_run = false }), Mode.HIDDEN)
 check("a ruleset that hides locations", mode({ disabled = true }), Mode.HIDDEN)
 check("normal blind: closed", mode({ own = B.parse_location("loc_playing-bl_small") }), Mode.BLIND)
-check("PvP blind", mode({ is_pvp = true }), Mode.PVP)
+check("sitting out the PvP blind", mode({ is_pvp = true, own = B.parse_location("loc_playing-bl_window") }), Mode.PVP)
+check("PvP blind before any location is known", B.mode({ in_run = true, player_count = 3, is_pvp = true }), Mode.PVP)
+check("shop after sitting out", mode({ is_pvp = true }), Mode.PROGRESS)
+check("blind select after sitting out", mode({ is_pvp = true, own = B.parse_location("loc_selecting-bl_small") }), Mode.PROGRESS)
 check("PvP blind until the shop", mode({ own = B.parse_location("loc_playing-bl_mp_nemesis") }), Mode.PVP)
 
 -- Rows
