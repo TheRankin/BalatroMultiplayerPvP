@@ -5,10 +5,6 @@
 local P = assert(SMODS.load_file("tests/scenarios/lib/pair.lua", "MultiplayerPvP"))()
 local PLAYERS = #P.roles
 
-local function lobby()
-	return MPAPI.get_current_lobby()
-end
-
 local function view()
 	return PVP.UI.player_board_view()
 end
@@ -42,52 +38,7 @@ end
 
 return P.steps(
 	P.connect(),
-	P.only("host", {
-		run = function()
-			PVP.pvp_create_private_lobby(PVP.GamemodeKey.PVP_NEMESIS)
-		end,
-	}),
-	P.only("host", {
-		until_ = function()
-			return lobby() and lobby().code and lobby().is_host
-		end,
-		timeout = 20,
-		run = function()
-			lobby():set_metadata(PVP.pvp_lobby_metadata(PVP.GamemodeKey.PVP_NEMESIS, PVP.LobbyAccess.PRIVATE))
-			P.put("lobby", lobby().code)
-		end,
-	}),
-	P.only({ "guest", "third" }, {
-		until_ = function()
-			return P.get("lobby") ~= nil
-		end,
-		timeout = 60,
-		run = function()
-			PVP.pvp_join_lobby(P.get("lobby"))
-		end,
-	}),
-	{
-		until_ = function()
-			return lobby() and #lobby():get_players() == PLAYERS
-		end,
-		timeout = 60,
-		run = function(S)
-			S.check(true, P.role .. " sees all three players")
-		end,
-	},
-	P.sync("in_lobby"),
-	P.only({ "guest", "third" }, {
-		run = function()
-			G.FUNCS.mp_pvp_toggle_ready()
-		end,
-	}),
-	P.sync("guests_ready"),
-	P.only("host", {
-		wait = 2,
-		run = function()
-			PVP.pvp_start_match()
-		end,
-	}),
+	P.group_match(PVP.GamemodeKey.PVP_NEMESIS),
 	P.reach_blind_select(),
 	P.sync("first_blind", 120),
 	{

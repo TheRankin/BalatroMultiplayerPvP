@@ -6,7 +6,8 @@
 #
 # Needs a running server that MultiplayerAPI's config.lua points at, and Lovely, Steamodded,
 # MultiplayerAPI, this mod and the Dev mod installed. It never starts or stops the server.
-# Does not support scenarios that kill a client (pair_disconnect with BMP_AWAY=crash or quit).
+# A scenario can close one game and open it again (P.put "relaunch", then P.put "kill"); a game
+# that stays closed (pair_disconnect with BMP_AWAY=quit) is not supported.
 # Roles are host and guest, unless the scenario has a `-- roles: a b c` line.
 # Env: BALATRO_DIR, BALATRO_SAVE_DIR, SCENARIO_TIMEOUT (seconds per scenario, default 420),
 # LOAD_TIMEOUT (seconds for one game to load, default 90),
@@ -39,6 +40,9 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
+# The last launch's run id of a role.
+run_of() { if [[ "$2" == "$relaunched" ]]; then printf '%s-rejoin-%s' "$1" "$2"; else printf '%s-%s' "$1" "$2"; fi; }
+
 # The log of one run id, once the game wrote its START line.
 # The id must end there: a role can be the start of another ("guest", "guest2").
 log_of() { grep -lE "BMP_SCENARIO START $1 run=${2//./[.]}([^A-Za-z0-9_-]|\$)" "$LOGS"/*.log 2>/dev/null | tail -1 || true; }
@@ -59,8 +63,34 @@ wait_loaded() {
   die "$role did not finish loading in ${LOAD_TIMEOUT}s; look for an error window from the game"
 }
 
+launch() {
+  local role="$1" name="$2" dir="$3" id="${3##*/}"
+  (
+    cd "$GAME_DIR"
+    BMP_SCENARIO="MultiplayerPvP:$name" BMP_SCENARIO_QUIT=1 BMP_SCENARIO_RUN_ID="$(run_of "$id" "$role")" \
+      BMP_IMPERSONATE_NAME="pair-$role-${id##*.}" BMP_ROLE="$role" BMP_ROLES="${ROLES[*]}" \
+      BMP_REJOIN="${relaunched:+1}" BMP_PAIR_DIR="$(cygpath -m "$dir")" exec ./Balatro.exe
+  ) >"$dir/$role${relaunched:+.rejoin}.launch.log" 2>&1 &
+  pids+=($!)
+}
+
+# Waits for the role's game to close (a scenario can close it like a player does), or kills it,
+# then opens it again.
+relaunch() {
+  local role="$1" name="$2" dir="$3" i pid second
+  for i in "${!ROLES[@]}"; do
+    if [[ "${ROLES[$i]}" == "$role" ]]; then pid="${pids[$i]}"; fi
+  done
+  for ((second = 0; second < 5; second++)); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+  kill -KILL "$pid" 2>/dev/null || true
+  sleep "$(cat "$dir/value.relaunch")"
+  relaunched="$role"
+  launch "$role" "$name" "$dir"
+  printf '%s | closed and opened again\n' "$role"
+}
+
 run_one() {
-  local name="$1" dir id role log second done_count failed=0
+  local name="$1" dir id role log second done_count failed=0 relaunched=""
   [[ "$name" =~ ^[A-Za-z0-9_-]+$ && -f "$REPO/tests/scenarios/$name.lua" ]] || die "no scenario $name"
   if running; then die "close every Balatro window first"; fi
   read -r -a ROLES <<<"$(sed -n 's/^-- roles: *//p' "$REPO/tests/scenarios/$name.lua" | tr -d '\r' | head -1)"
@@ -69,21 +99,18 @@ run_one() {
   id="${dir##*/}"
   printf '\n== %s\n' "$name"
   for role in "${ROLES[@]}"; do
-    (
-      cd "$GAME_DIR"
-      BMP_SCENARIO="MultiplayerPvP:$name" BMP_SCENARIO_QUIT=1 BMP_SCENARIO_RUN_ID="$id-$role" \
-        BMP_IMPERSONATE_NAME="pair-$role-${id##*.}" BMP_ROLE="$role" BMP_ROLES="${ROLES[*]}" \
-        BMP_PAIR_DIR="$(cygpath -m "$dir")" exec ./Balatro.exe
-    ) >"$dir/$role.launch.log" 2>&1 &
-    pids+=($!)
+    launch "$role" "$name" "$dir"
     sleep 2 # Lovely names logs by the second; same-second launches share one file.
     wait_loaded "$role" "$name" "$dir"
   done
 
   for ((second = 0; second < TIMEOUT; second++)); do
+    if [[ -z "$relaunched" && -s "$dir/value.kill" && -s "$dir/value.relaunch" ]]; then
+      relaunch "$(cat "$dir/value.kill")" "$name" "$dir"
+    fi
     done_count=0
     for role in "${ROLES[@]}"; do
-      log="$(log_of "MultiplayerPvP:$name" "$id-$role")"
+      log="$(log_of "MultiplayerPvP:$name" "$(run_of "$id" "$role")")"
       if [[ -n "$log" ]] && grep -q 'BMP_SCENARIO DONE ' "$log"; then done_count=$((done_count + 1)); fi
     done
     [[ "$done_count" -eq "${#ROLES[@]}" ]] && break
@@ -93,7 +120,7 @@ run_one() {
   cleanup
 
   for role in "${ROLES[@]}"; do
-    log="$(log_of "MultiplayerPvP:$name" "$id-$role")"
+    log="$(log_of "MultiplayerPvP:$name" "$(run_of "$id" "$role")")"
     if [[ -z "$log" ]]; then
       printf '%s | no log: the game did not start the scenario\n' "$role"
       failed=1
@@ -119,7 +146,7 @@ run_one() {
     mkdir -p "$OUT/$name"
     cp "$dir"/* "$OUT/$name/" 2>/dev/null || true
     for role in "${ROLES[@]}"; do
-      log="$(log_of "MultiplayerPvP:$name" "$id-$role")"
+      log="$(log_of "MultiplayerPvP:$name" "$(run_of "$id" "$role")")"
       if [[ -n "$log" ]]; then cp "$log" "$OUT/$name/$role.lovely.log"; fi
     done
   fi

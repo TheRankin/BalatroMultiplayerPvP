@@ -67,6 +67,22 @@ local function attach(lobby, _ctx)
 	PVP.GAME.enemy.skips_resync = true
 end
 
+-- The catch-up runs with no lobby code, so it reports no location: what is left is where the
+-- player was at the Run save. Report where the rebuilt run really is.
+local function resumed()
+	local location, blind = "loc_selecting", nil
+	if G.STATE ~= G.STATES.BLIND_SELECT then
+		local current = G.GAME.blind and G.GAME.blind.config and G.GAME.blind.config.blind
+		if G.STATE == G.STATES.SHOP or G.shop then
+			location = "loc_shop"
+		elseif current and current.key then
+			location, blind = "loc_playing", current.key
+		end
+	end
+	PVP.GAME.location = nil
+	PVP.ACTIONS.set_location(location, blind)
+end
+
 MPAPI.playback.register_rejoin_hooks(PVP.id, {
 	playback_mod_id = "pvp",
 	-- PVP._start_playback starts its run through Game:start_run, so a staged Run save is what
@@ -78,6 +94,7 @@ MPAPI.playback.register_rejoin_hooks(PVP.id, {
 		PVP._start_playback(bootstrap, on_ready)
 	end,
 	attach = attach,
+	resumed = resumed,
 	-- The seat was lost before the run went live (the 3 min catch-up limit, a forfeit, a closed
 	-- lobby): what is left is the local catch-up run, which nobody can play on. Leave it.
 	aborted = function()

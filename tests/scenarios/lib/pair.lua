@@ -219,6 +219,62 @@ function P.start()
 	}
 end
 
+-- A private lobby and a started match for every role in the run (P.lobby and P.start are for two).
+function P.group_match(gamemode)
+	local guests = {}
+	for _, name in ipairs(roles) do
+		if name ~= "host" then guests[#guests + 1] = name end
+	end
+	return P.steps(
+		only("host", {
+			run = function()
+				PVP.pvp_create_private_lobby(gamemode)
+			end,
+		}),
+		only("host", {
+			until_ = function()
+				return lobby() and lobby().code and lobby().is_host
+			end,
+			timeout = 20,
+			run = function()
+				lobby():set_metadata(PVP.pvp_lobby_metadata(gamemode, PVP.LobbyAccess.PRIVATE))
+				P.put("lobby", lobby().code)
+			end,
+		}),
+		only(guests, {
+			until_ = function()
+				return P.get("lobby") ~= nil
+			end,
+			timeout = 60,
+			run = function()
+				PVP.pvp_join_lobby(P.get("lobby"))
+			end,
+		}),
+		{
+			until_ = function()
+				return lobby() and #lobby():get_players() == #roles
+			end,
+			timeout = 60,
+			run = function(S)
+				S.check(true, role .. " sees all " .. #roles .. " players")
+			end,
+		},
+		P.sync("in_lobby"),
+		only(guests, {
+			run = function()
+				G.FUNCS.mp_pvp_toggle_ready()
+			end,
+		}),
+		P.sync("guests_ready"),
+		only("host", {
+			wait = 2,
+			run = function()
+				PVP.pvp_start_match()
+			end,
+		})
+	)
+end
+
 -- Plays out the pre-run stake Draft (if any) with random picks, until the
 -- first blind select.
 function P.reach_blind_select()
