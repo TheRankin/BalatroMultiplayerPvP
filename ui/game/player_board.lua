@@ -32,6 +32,11 @@ local function read_mode(lobby)
 	})
 end
 
+local function marked_opponent()
+	if view.duel_id ~= nil then return view.duel_id end
+	return PVP.current_target_id()
+end
+
 local function read_rows(lobby, mode)
 	local sources = {
 		ref_players = PVP.REF and PVP.REF.players,
@@ -55,7 +60,7 @@ local function read_rows(lobby, mode)
 		players = players,
 		state = Board.state(PVP.GAME),
 		self_id = lobby.player_id,
-		target_id = view.duel_id or PVP.current_target_id(),
+		target_id = marked_opponent(),
 		own_location = own_location(),
 		revealed = G.GAME.current_round and (G.GAME.current_round.hands_played or 0) > 0,
 	})
@@ -253,8 +258,12 @@ function PVP.UI.refresh_player_board()
 	if view.context ~= context then
 		view.context, view.offset = context, 0
 		view.open = mode ~= Mode.BLIND and not reroll
-		-- The next pairing arrives while this PvP blind's results are still shown.
-		view.duel_id = mode == Mode.PVP and PVP.LOBBY.config.nemesis_pairing and PVP.current_target_id() or nil
+		-- The next pairing arrives while this PvP blind's results are still shown, so this
+		-- one is kept: an id, or false for a player who sits out.
+		view.duel_id = nil
+		if mode == Mode.PVP and PVP.LOBBY.config.nemesis_pairing then
+			view.duel_id = PVP.current_target_id() or false
+		end
 	end
 
 	local rows = read_rows(lobby, mode)

@@ -24,6 +24,14 @@ local function location_of(role)
 	return row and row.location or {}
 end
 
+-- The name in red: the opponent of this PvP blind, or nobody for the player who sits out.
+local duel
+local function marked()
+	for _, row in ipairs(view().rows) do
+		if row.is_target then return row.id end
+	end
+end
+
 local function shot(name)
 	return P.steps({
 		run = function()
@@ -181,6 +189,8 @@ return P.steps(
 					if row.masked then masked = masked + 1 end
 				end
 				S.check(view().open, P.role .. " list is open in the PvP blind")
+				duel = PVP.current_target_id()
+				S.check(marked() == duel, P.role .. " list marks the opponent, if any")
 				S.check(masked == PLAYERS - 1, P.role .. " other scores are hidden before the first hand")
 			end,
 		},
@@ -195,6 +205,7 @@ return P.steps(
 			end
 			S.check(#rows == PLAYERS and rows[1].place == 1, P.role .. " list shows places")
 			S.check(sorted, P.role .. " list is sorted by score")
+			S.check(marked() == duel, P.role .. " results mark the same opponent")
 			for _, role in ipairs(P.roles) do
 				S.check(PVP.Score.greater(row_of(role).score, "0"), P.role .. " sees the score of " .. role)
 			end
