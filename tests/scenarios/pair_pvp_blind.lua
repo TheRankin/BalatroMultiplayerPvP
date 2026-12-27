@@ -11,6 +11,14 @@ return P.steps(
 	P.reach_blind_select(),
 	P.jump_to_pvp(2),
 	P.play_pvp_blind(),
+	{
+		wait = 1,
+		run = function(S)
+			local board = PVP.UI.player_board_view()
+			S.check(board.open and #board.rows == 2, P.role .. " player list shows both players")
+			P.screenshot("player_list")
+		end,
+	},
 	P.sync("pvp_blind_resolved", 180),
 	P.snapshot("after_pvp_1")
 )

@@ -1,4 +1,4 @@
--- The in-run player list for 3 players or more, over the blind box at the top of the
+-- The in-run player list for 2 players or more, over the blind box at the top of the
 -- left HUD. Before the PvP blind each row is "name: [blind icon] what they do"; in it, the rows show
 -- scores, highest first. During a normal blind the box holds the target score, so the list
 -- closes to a button there. Rules: lib/player_board.lua.

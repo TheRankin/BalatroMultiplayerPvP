@@ -7,8 +7,7 @@
 --   own_score     = this player's; PVP.GAME.score is cleared before the results are read
 
 PVP.PlayerBoard = {
-	-- Two players already have the opponent's location and score on the HUD.
-	MIN_PLAYERS = 3,
+	MIN_PLAYERS = 2,
 	VISIBLE_ROWS = 5,
 	Mode = { HIDDEN = "hidden", PROGRESS = "progress", BLIND = "blind", PVP = "pvp" },
 }
