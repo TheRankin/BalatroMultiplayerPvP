@@ -75,11 +75,24 @@ function PVP.contest_offered()
 	return PVP.Contest.should_offer(PVP._pvp_kind, #lobby:get_players(), MPAPI.has_server_referee(lobby))
 end
 
--- The last step before Forfeit or Contest: neither can be undone, so each says
--- what it does and what abusing it costs. kind is "forfeit" or "contest".
+-- The last step before Forfeit, Contest or a vote from the pause menu: none can be
+-- undone, so each says what it does. Forfeit and Contest also say what abusing them
+-- costs (warn). kind is a key of CONFIRM.
 local CONFIRM = {
-	forfeit = { confirm = "mp_pvp_forfeit_confirmed", button = "b_pvp_forfeit", colour = G.C.RED },
-	contest = { confirm = "mp_pvp_contest_confirmed", button = "b_pvp_contest", colour = G.C.ORANGE },
+	forfeit = { confirm = "mp_pvp_forfeit_confirmed", button = "b_pvp_forfeit", colour = G.C.RED, warn = true },
+	contest = { confirm = "mp_pvp_contest_confirmed", button = "b_pvp_contest", colour = G.C.ORANGE, warn = true },
+	draw_vote = {
+		confirm = "mp_pvp_draw_vote_confirmed",
+		button = "b_pvp_confirm_vote",
+		colour = G.C.BLUE,
+		back = "exit_overlay_menu",
+	},
+	seed_change = {
+		confirm = "mp_pvp_seed_change_confirmed",
+		button = "b_pvp_confirm_vote",
+		colour = G.C.BLUE,
+		back = "exit_overlay_menu",
+	},
 }
 
 function G.UIDEF.pvp_confirm(kind)
@@ -89,10 +102,10 @@ function G.UIDEF.pvp_confirm(kind)
 		text_row(localize(prefix .. "_title"), 0.7),
 		text_row(localize(prefix .. "_desc_1"), 0.4),
 		text_row(localize(prefix .. "_desc_2"), 0.4),
-		text_row(localize(prefix .. "_warn"), 0.4, G.C.RED),
-		button_row(def.confirm, def.button, def.colour),
-		button_row("mp_pvp_confirm_back", "b_pvp_confirm_back", G.C.GREY),
 	}
+	if def.warn then rows[#rows + 1] = text_row(localize(prefix .. "_warn"), 0.4, G.C.RED) end
+	rows[#rows + 1] = button_row(def.confirm, def.button, def.colour)
+	rows[#rows + 1] = button_row(def.back or "mp_pvp_confirm_back", "b_pvp_confirm_back", G.C.GREY)
 	return create_UIBox_generic_options({
 		no_back = true,
 		contents = { { n = G.UIT.C, config = { align = "cm", padding = 0.1 }, nodes = rows } },
@@ -120,6 +133,18 @@ end
 function G.FUNCS.mp_pvp_forfeit_confirmed()
 	G.FUNCS.exit_overlay_menu()
 	PVP.pvp_forfeit()
+end
+
+-- A unanimous vote ends the match as a draw (see pvp_draw_vote action).
+function G.FUNCS.mp_pvp_draw_vote_confirmed()
+	G.FUNCS.exit_overlay_menu()
+	PVP.cast_draw_vote()
+end
+
+-- A unanimous vote restarts the match on a fresh seed (see pvp_seed_vote action).
+function G.FUNCS.mp_pvp_seed_change_confirmed()
+	G.FUNCS.exit_overlay_menu()
+	PVP.cast_seed_vote()
 end
 
 function G.FUNCS.mp_pvp_contest_cancel()

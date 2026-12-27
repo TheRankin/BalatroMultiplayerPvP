@@ -4,15 +4,13 @@
 -- the in-run pause overlay and leaves the non-run (main-menu) options box vanilla.
 
 G.FUNCS.mp_pvp_seed_change = function()
-	G.FUNCS.exit_overlay_menu()
-	-- A unanimous vote restarts the match on a fresh seed (see pvp_seed_vote action).
-	PVP.cast_seed_vote()
+	-- A vote cannot be taken back: confirm first.
+	PVP.UI.show_confirm("seed_change")
 end
 
 G.FUNCS.mp_pvp_draw_vote = function()
-	G.FUNCS.exit_overlay_menu()
-	-- A unanimous vote ends the match as a draw (see pvp_draw_vote action).
-	PVP.cast_draw_vote()
+	-- A vote cannot be taken back: confirm first.
+	PVP.UI.show_confirm("draw_vote")
 end
 
 G.FUNCS.mp_pvp_forfeit = function()
