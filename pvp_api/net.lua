@@ -203,6 +203,13 @@ local ROUTES = {
 	end,
 }
 
+-- A location is sent only when it changes, so a player who was away gets it again.
+function PVP.resend_location()
+	if G.STAGE == G.STAGES.RUN and PVP.GAME.location_full then
+		PVP.net_route({ action = "setLocation", location = PVP.GAME.location_full })
+	end
+end
+
 function PVP.net_route(msg)
 	if type(msg) ~= "table" or not msg.action then
 		return

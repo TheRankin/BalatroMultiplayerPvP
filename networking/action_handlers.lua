@@ -422,6 +422,7 @@ local function action_start_blind(p)
 	local first_player = p.firstPlayer
 	-- Reset the stored opponent score each blind so the first frame after we
 	-- play (which lifts the "???" mask) shows 0, not last blind's stale score.
+	PVP.PlayerBoard.reset_scores(PVP.GAME)
 	PVP.GAME.enemy.score = PVP.Score.ZERO
 	PVP.GAME.enemy.score_ease = nil
 	PVP.GAME.enemy.real_score = PVP.Score.ZERO
@@ -988,6 +989,7 @@ end
 function PVP.ACTIONS.play_hand(score, hands_left)
 	local score_text = PVP.Score.from_game_value(score)
 	PVP.GAME.score = score_text
+	PVP.PlayerBoard.record_own_score(PVP.GAME, score_text)
 	if PVP.Score.greater(score_text, PVP.GAME.highest_score) then
 		PVP.GAME.highest_score = score_text
 	end

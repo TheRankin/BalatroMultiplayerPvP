@@ -442,6 +442,7 @@ PVP.setup_lobby_mirror = function(lobby)
 			PVP.referee_resend_match_state(player_id)
 			PVP.AnteTimer.on_opponent_back()
 			PVP.resend_round_score()
+			PVP.resend_location()
 		end
 	end)
 
@@ -546,6 +547,7 @@ PVP.setup_lobby_mirror = function(lobby)
 			PVP.referee_on_player_reconnected(player_id)
 			PVP.AnteTimer.on_opponent_back()
 			PVP.resend_round_score()
+			PVP.resend_location()
 			return
 		end
 		-- The host may have changed while we were away.

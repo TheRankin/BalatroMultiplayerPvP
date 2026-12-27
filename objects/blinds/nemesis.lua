@@ -34,6 +34,8 @@ MPAPI.Blind({
 	-- PVP.GAME.enemy.* store the HUD already reads. The referee (win/lose/lives) is separate,
 	-- still driven by pvp_play_hand/pvp_skip.
 	receive = function(self, context)
+		-- The player list shows everyone's score, so it comes before the target filters.
+		PVP.PlayerBoard.record_score(PVP.GAME, context.from, context.data and context.data.score)
 		if PVP.is_byed() then
 			return
 		end
