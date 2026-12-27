@@ -989,6 +989,7 @@ end
 function PVP.ACTIONS.play_hand(score, hands_left)
 	local score_text = PVP.Score.from_game_value(score)
 	PVP.GAME.score = score_text
+	PVP.PlayerBoard.record_own_score(PVP.GAME, score_text)
 	if PVP.Score.greater(score_text, PVP.GAME.highest_score) then
 		PVP.GAME.highest_score = score_text
 	end

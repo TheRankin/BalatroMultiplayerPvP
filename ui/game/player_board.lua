@@ -55,8 +55,7 @@ local function read_rows(lobby, mode)
 		players = players,
 		state = Board.state(PVP.GAME),
 		self_id = lobby.player_id,
-		target_id = PVP.current_target_id(),
-		own_score = PVP.GAME.score,
+		target_id = view.duel_id or PVP.current_target_id(),
 		own_location = own_location(),
 		revealed = G.GAME.current_round and (G.GAME.current_round.hands_played or 0) > 0,
 	})
@@ -243,7 +242,7 @@ function PVP.UI.refresh_player_board()
 	local mode = lobby and PVP.GAME and read_mode(lobby) or Mode.HIDDEN
 	local anchor = mode ~= Mode.HIDDEN and G.HUD:get_UIE_by_ID("row_blind")
 	if not anchor then
-		view.open, view.context = false, nil
+		view.open, view.context, view.duel_id = false, nil, nil
 		return close_box()
 	end
 	if view.box and view.box.REMOVED then close_box() end
@@ -254,6 +253,8 @@ function PVP.UI.refresh_player_board()
 	if view.context ~= context then
 		view.context, view.offset = context, 0
 		view.open = mode ~= Mode.BLIND and not reroll
+		-- The next pairing arrives while this PvP blind's results are still shown.
+		view.duel_id = mode == Mode.PVP and PVP.LOBBY.config.nemesis_pairing and PVP.current_target_id() or nil
 	end
 
 	local rows = read_rows(lobby, mode)

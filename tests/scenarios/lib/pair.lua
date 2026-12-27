@@ -376,6 +376,16 @@ local function play_hand(cards)
 	end
 end
 
+-- With an odd number of players one sits the PvP blind out, against a normal boss.
+function P.check_boss(S)
+	local is_pvp = G.GAME.round_resets.blind_choices.Boss == "bl_mp_nemesis"
+	if PVP.is_byed() then
+		S.check(not is_pvp, role .. " sits out against a normal boss")
+	else
+		S.check(is_pvp, role .. " boss is the PvP blind")
+	end
+end
+
 -- Readies for the PvP boss, runs any between steps (e.g. a rule pick), then
 -- plays leftmost-card hands until the round resolves on this side. Real cards,
 -- real scoring, real referee. Host plays five cards, guest one, so the shared
@@ -389,7 +399,7 @@ function P.play_pvp_blind(between)
 		end,
 		timeout = 60,
 		run = function(S)
-			S.check(G.GAME.round_resets.blind_choices.Boss == "bl_mp_nemesis", role .. " boss is the PvP blind")
+			P.check_boss(S)
 			boss_button():click()
 		end,
 	}

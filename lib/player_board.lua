@@ -4,6 +4,7 @@
 -- What the other players report is kept in PVP.GAME.board, so a new match starts empty:
 --   locations[id] = { type = "loc_shop", blind = "bl_big" }   (pvp_location)
 --   scores[id]    = score text                               (the PvP blind's sync)
+--   own_score     = this player's; PVP.GAME.score is cleared before the results are read
 
 PVP.PlayerBoard = {
 	-- Two players already have the opponent's location and score on the HUD.
@@ -37,9 +38,14 @@ function Board.record_score(game, player_id, score)
 	if player_id and score ~= nil then Board.state(game).scores[player_id] = PVP.Score.or_zero(score) end
 end
 
+function Board.record_own_score(game, score)
+	Board.state(game).own_score = PVP.Score.or_zero(score)
+end
+
 -- A PvP blind starts: last blind's scores say nothing about this one.
 function Board.reset_scores(game)
-	Board.state(game).scores = {}
+	local state = Board.state(game)
+	state.scores, state.own_score = {}, nil
 end
 
 -- What the list shows now. `own` is this player's own location.
@@ -71,7 +77,7 @@ function Board.rows(args)
 			out = player.lives ~= nil and player.lives <= 0,
 		}
 		if pvp then
-			row.score = PVP.Score.or_zero(is_self and args.own_score or args.state.scores[player.id])
+			row.score = PVP.Score.or_zero(is_self and args.state.own_score or args.state.scores[player.id])
 			row.masked = not is_self and not args.revealed
 		else
 			row.location = is_self and args.own_location or args.state.locations[player.id]

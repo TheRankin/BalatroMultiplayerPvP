@@ -158,6 +158,15 @@ return P.steps(
 	P.only("third", P.next_round()),
 	P.sync("back_at_blind_select", 150),
 
+	-- The host pairs the players when it hears of the new ante, and the boss follows from the
+	-- pairing. A real run has the cash out and the shop in between.
+	{
+		run = function()
+			PVP.ACTIONS.set_ante(2)
+		end,
+	},
+	P.sync("ante_reported"),
+	{ wait = 2 },
 	P.jump_to_pvp(2),
 	P.play_pvp_blind(P.steps(
 		{
@@ -186,9 +195,24 @@ return P.steps(
 			end
 			S.check(#rows == PLAYERS and rows[1].place == 1, P.role .. " list shows places")
 			S.check(sorted, P.role .. " list is sorted by score")
-			S.check(PVP.Score.greater(row_of("host").score, "0"), P.role .. " sees the host's score")
+			for _, role in ipairs(P.roles) do
+				S.check(PVP.Score.greater(row_of(role).score, "0"), P.role .. " sees the score of " .. role)
+			end
 			S.check(row_of("host") == rows[1], P.role .. " sees the host first (it plays five cards)")
 		end,
 	},
-	shot("6_pvp_sorted")
+	shot("6_pvp_sorted"),
+
+	-- On to ante 3 the normal way: the new pairing decides who sits out.
+	P.next_round(),
+	P.sync("ante_3", 150),
+	{
+		wait = 1,
+		run = function(S)
+			S.check(G.GAME.round_resets.ante == 3, P.role .. " is in ante 3")
+			P.check_boss(S)
+			S.check(view().open and not view().rows[1].score, P.role .. " list shows places again")
+		end,
+	},
+	shot("7_next_ante")
 )

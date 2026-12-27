@@ -53,11 +53,13 @@ B.record_location(game, "ann", "loc_playing-bl_small")
 B.record_location(game, "bob", "loc_shop-bl_big")
 B.record_score(game, "ann", "300")
 B.record_score(game, "bob", "4500")
+B.record_own_score(game, "900")
+game.score = nil -- What the end of a PvP blind does, before the results are read.
 local players = { { id = "ann", lives = 4 }, { id = "me", lives = 4 }, { id = "bob", lives = 4 }, { id = "cy", lives = 0 } }
 
 local function rows(changes)
 	local args = {
-		players = players, state = B.state(game), self_id = "me", target_id = "bob", own_score = "900",
+		players = players, state = B.state(game), self_id = "me", target_id = "bob",
 		own_location = B.parse_location("loc_selecting-bl_big"), mode = Mode.PVP, revealed = true,
 	}
 	for key, value in pairs(changes or {}) do args[key] = value end
@@ -85,6 +87,7 @@ check("before the first hand: no places", hidden[1].place, nil)
 local sorted = rows()
 check("after the first hand: highest first, players who are out last", order(sorted), "bob me ann cy")
 check("first place", sorted[1].place, 1)
+check("own score stays after the blind", sorted[2].score, "900")
 check("a player who is out has no place", sorted[4].place, nil)
 
 B.record_score(game, "ann", "4500")
