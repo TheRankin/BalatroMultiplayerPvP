@@ -37,6 +37,7 @@ local function shot(name)
 	}
 end
 
+-- Changes the target score, which a rejoin cannot replay: only for after the reconnect.
 local function win_small_blind()
 	return P.steps({
 		wait = 1,
@@ -58,6 +59,22 @@ local function enter_small_blind()
 			P.find_by_callback(G.blind_select_opts.small, "select_blind"):click()
 		end,
 	}
+end
+
+-- To the shop with real buttons only: a rejoin replays them to rebuild the run. The blind is
+-- lost, so the lost life must come back too.
+local function lose_small_blind()
+	return P.steps(
+		P.play_until(function()
+			return G.STATE == G.STATES.SHOP and P.shop_settled()
+		end, true),
+		{
+			wait = 2,
+			run = function(S)
+				S.check(PVP.GAME.lives == PVP.LOBBY.config.starting_lives - 1, P.role .. " lost a life in the Small Blind")
+			end,
+		}
+	)
 end
 
 local function kept_state()
@@ -227,7 +244,7 @@ if os.getenv("BMP_REJOIN") == "1" then
 end
 
 local start = P.steps(P.connect(), P.group_match(PVP.GamemodeKey.PVP_NEMESIS), P.reach_blind_select(), P.sync("started", 120))
-if is_victim then return P.steps(start, enter_small_blind(), win_small_blind(), P.sync("ready_to_close", 120), close_game()) end
+if is_victim then return P.steps(start, lose_small_blind(), P.sync("ready_to_close", 120), close_game()) end
 return P.steps(
 	start,
 	P.role == waiting and enter_small_blind() or {},

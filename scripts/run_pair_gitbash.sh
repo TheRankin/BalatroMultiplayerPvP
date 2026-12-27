@@ -49,6 +49,18 @@ log_of() { grep -lE "BMP_SCENARIO START $1 run=${2//./[.]}([^A-Za-z0-9_-]|\$)" "
 
 results_of() { grep -o 'BMP_SCENARIO .*' "$1" | tr -d '\r' | sed 's/[[:space:]]*$//' || true; }
 
+# Prints the checks a role logged since the last call, so a long run shows it is moving.
+show_new() {
+  local role="$1" name="$2" id="$3" run log lines
+  run="$(run_of "$id" "$role")"
+  log="$(log_of "MultiplayerPvP:$name" "$run")"
+  [[ -n "$log" ]] || return 0
+  lines="$(results_of "$log" | grep -E ' (PASS|FAIL|DONE) ' || true)"
+  [[ -n "$lines" ]] || return 0
+  tail -n "+$((${shown[$run]:-0} + 1))" <<<"$lines" | sed "s/^BMP_SCENARIO/$role |/"
+  shown[$run]="$(wc -l <<<"$lines")"
+}
+
 # Every game empties Lovely's shared dump folder when it starts and fills it while it loads.
 # Two games loading at once can crash Lovely ("Failed to recursively delete dump directory"),
 # so the next one opens only after this one has loaded, or has already failed.
@@ -91,6 +103,7 @@ relaunch() {
 
 run_one() {
   local name="$1" dir id role log second done_count failed=0 relaunched=""
+  local -A shown=()
   [[ "$name" =~ ^[A-Za-z0-9_-]+$ && -f "$REPO/tests/scenarios/$name.lua" ]] || die "no scenario $name"
   if running; then die "close every Balatro window first"; fi
   read -r -a ROLES <<<"$(sed -n 's/^-- roles: *//p' "$REPO/tests/scenarios/$name.lua" | tr -d '\r' | head -1)"
@@ -106,10 +119,12 @@ run_one() {
 
   for ((second = 0; second < TIMEOUT; second++)); do
     if [[ -z "$relaunched" && -s "$dir/value.kill" && -s "$dir/value.relaunch" ]]; then
+      show_new "$(cat "$dir/value.kill")" "$name" "$id"
       relaunch "$(cat "$dir/value.kill")" "$name" "$dir"
     fi
     done_count=0
     for role in "${ROLES[@]}"; do
+      show_new "$role" "$name" "$id"
       log="$(log_of "MultiplayerPvP:$name" "$(run_of "$id" "$role")")"
       if [[ -n "$log" ]] && grep -q 'BMP_SCENARIO DONE ' "$log"; then done_count=$((done_count + 1)); fi
     done
@@ -127,7 +142,7 @@ run_one() {
       continue
     fi
     results_of "$log" >"$dir/$role.results"
-    grep -E ' (PASS|FAIL|DONE) ' "$dir/$role.results" | sed "s/^BMP_SCENARIO/$role |/" || true
+    show_new "$role" "$name" "$id"
     if ! grep -Eq '^BMP_SCENARIO DONE pass=[1-9][0-9]* fail=0$' "$dir/$role.results"; then
       printf '%s | log: %s\n' "$role" "$log"
       failed=1
